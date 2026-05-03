@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jagger System</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:linear-gradient(135deg,#0a192f,#1e3a8a);
+  font-family:Segoe UI, sans-serif;
+  color:white;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-height:100vh;
+}
+
+.container{
+  width:400px;
+  max-width:95%;
+  background:#0f172a;
+  padding:25px;
+  border-radius:16px;
+  box-shadow:0 0 25px rgba(59,130,246,0.4);
+}
+
+h2{ text-align:center; color:#60a5fa; margin-bottom:15px; }
+
+input, textarea, select{
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  border:none;
+  border-radius:10px;
+  background:#111827;
+  color:white;
+}
+
+textarea{ height:80px; resize:none; }
+
+button{
+  width:100%;
+  padding:14px;
+  margin-top:15px;
+  border:none;
+  border-radius:12px;
+  background:#2563eb;
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+  transition:0.3s;
+}
+button:hover{ background:#1d4ed8; }
+
+#map iframe{
+  width:100%;
+  height:200px;
+  border-radius:10px;
+  margin-top:10px;
+}
+
+.info{ font-size:13px; color:#9ca3af; margin-top:5px; }
+.hidden{ display:none; }
+
+.card{
+  background:#111827;
+  padding:10px;
+  border-radius:10px;
+  margin-top:10px;
+  font-size:13px;
+  line-height:1.5;
+}
+
+.link{
+  display:inline-block;
+  margin-top:5px;
+  color:#60a5fa;
+  text-decoration:none;
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- FORM -->
+<div class="container" id="formPage">
+<h2>⚡ JAGGER FORM</h2>
+
+<form id="form">
+<input type="text" id="nama" placeholder="Nama" required pattern="[A-Za-z ]{3,}">
+<input type="number" id="umur" placeholder="Umur" required min="10" max="80">
+<input type="text" id="user" placeholder="Username" required pattern="[a-zA-Z0-9_]{3,15}">
+<input type="text" id="kota" placeholder="Kota (otomatis dari GPS)" readonly required>
+
+<textarea id="alasan" placeholder="Alasan"></textarea>
+
+<select id="admin">
+<option value="">Pilih Admin</option>
+<option>Admin Gilbert</option>
+<option>Admin Riri</option>
+<option>Admin Letta</option>
+<option>Admin Tomi</option>
+</select>
+
+<h4>📍 Lokasi Kamu</h4>
+<div id="map">
+<iframe id="mapsFrame"></iframe>
+</div>
+<div class="info">Pastikan GPS aktif</div>
+<div id="statusLokasi" class="info">🔄 Mengambil lokasi...</div>
+
+<input type="hidden" id="lat">
+<input type="hidden" id="lng">
+
+<button type="submit">Daftar</button>
+</form>
+
+<button onclick="openAdmin()">🔐 Admin</button>
+</div>
+
+<!-- LOGIN -->
+<div class="container hidden" id="loginPage">
+<h2>🔐 Login Admin</h2>
+<input type="password" id="pass" placeholder="Password">
+<button onclick="login()">Masuk</button>
+<button onclick="back()">Kembali</button>
+</div>
+
+<!-- DASHBOARD -->
+<div class="container hidden" id="dashboard">
+<h2>📊 Data Pendaftar</h2>
+<div id="dataList"></div>
+<button onclick="logout()">Logout</button>
+</div>
+
+<script>
+const latInput = document.getElementById("lat");
+const lngInput = document.getElementById("lng");
+const mapsFrame = document.getElementById("mapsFrame");
+const statusLokasi = document.getElementById("statusLokasi");
+
+// GPS + AUTO ISI KOTA
+if(navigator.geolocation){
+  navigator.geolocation.getCurrentPosition(
+    async (pos)=>{
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      latInput.value = lat;
+      lngInput.value = lng;
+
+      mapsFrame.src = `https://www.google.com/maps?q=${lat},${lng}&output=embed`;
+
+      // ambil nama kota dari koordinat (reverse geocoding)
+      try{
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+        const data = await res.json();
+
+        const city = data.address?.city || data.address?.town || data.address?.village || data.address?.county || "";
+        if(city){
+          document.getElementById("kota").value = city;
+        }
+      }catch(e){
+        console.log("Gagal ambil kota");
+      }
+
+      statusLokasi.innerText = "✅ Lokasi berhasil diambil";
+    },
+    (err)=>{
+      statusLokasi.innerText = "❌ Gagal ambil lokasi";
+      alert("Aktifkan GPS dan izinkan lokasi!");
+    },
+    { enableHighAccuracy:true, timeout:10000 }
+  );
+}else{
+  alert("Browser tidak support GPS");
+}
+
+// VALIDATION FUNCTION
+function validasiInput(nama, username, umur){
+  const namaValid = /^[A-Za-z ]{3,}$/.test(nama); // huruf minimal 3
+  const userValid = /^[a-zA-Z0-9_]{3,15}$/.test(username); // alphanumeric
+  const umurValid = umur >= 10 && umur <= 80; // range umur masuk akal
+
+  if(!namaValid){
+    alert("❌ Nama tidak valid (minimal 3 huruf, tanpa simbol)");
+    return false;
+  }
+
+  if(!userValid){
+    alert("❌ Username tidak valid (3-15 huruf/angka)");
+    return false;
+  }
+
+  if(!umurValid){
+    alert("❌ Umur tidak valid (10 - 80)");
+    return false;
+  }
+
+  return true;
+}
+
+// SUBMIT
+form.addEventListener("submit", e=>{
+  e.preventDefault();
+
+  const data = {
+    id: "JG-"+Math.floor(Math.random()*99999),
+    nama: nama.value.trim(),
+    umur: parseInt(umur.value),
+    username: user.value.trim(),
+    kota: kota.value,
+    alasan: alasan.value,
+    admin: admin.value,
+    lat: latInput.value,
+    lng: lngInput.value,
+    tanggal: new Date().toLocaleString()
+  };
+
+  if(!data.nama || !data.umur || !data.username || !data.kota || !data.admin){
+    alert("❌ Lengkapi semua data!");
+    return;
+  }
+
+  if(!data.lat || !data.lng){
+    alert("❌ Lokasi belum siap, tunggu sebentar!");
+    return;
+  }
+
+  // VALIDASI ANTI NGASAL
+  if(!validasiInput(data.nama, data.username, data.umur)){
+    return;
+  }
+
+  let all = JSON.parse(localStorage.getItem("jaggerData")) || [];
+  all.push(data);
+  localStorage.setItem("jaggerData", JSON.stringify(all));
+
+  alert("✅ Data tersimpan!");
+  form.reset();
+
+  // ambil ulang lokasi setelah reset
+  statusLokasi.innerText = "🔄 Mengambil ulang lokasi...";
+  navigator.geolocation.getCurrentPosition(async (pos)=>{
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+
+    latInput.value = lat;
+    lngInput.value = lng;
+    mapsFrame.src = `https://www.google.com/maps?q=${lat},${lng}&output=embed`;
+
+    try{
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+      const data = await res.json();
+      const city = data.address?.city || data.address?.town || data.address?.village || data.address?.county || "";
+      document.getElementById("kota").value = city;
+    }catch(e){}
+
+    statusLokasi.innerText = "✅ Lokasi diperbarui";
+  });
+});
+
+// ADMIN
+function openAdmin(){
+  formPage.classList.add("hidden");
+  loginPage.classList.remove("hidden");
+}
+
+function back(){
+  loginPage.classList.add("hidden");
+  formPage.classList.remove("hidden");
+}
+
+function login(){
+  if(pass.value === "admin123"){
+    loginPage.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+    loadData();
+  }else{
+    alert("❌ Password salah!");
+  }
+}
+
+function logout(){
+  dashboard.classList.add("hidden");
+  formPage.classList.remove("hidden");
+}
+
+function deleteData(id){
+  let all = JSON.parse(localStorage.getItem("jaggerData")) || [];
+  all = all.filter(item => item.id !== id);
+  localStorage.setItem("jaggerData", JSON.stringify(all));
+  loadData();
+}
+
+function clearAll(){
+  if(confirm("Yakin hapus semua data?")){
+    localStorage.removeItem("jaggerData");
+    loadData();
+  }
+}
+
+function loadData(){
+  const list = document.getElementById("dataList");
+  list.innerHTML = "";
+
+  const all = JSON.parse(localStorage.getItem("jaggerData")) || [];
+
+  if(all.length === 0){
+    list.innerHTML = "<p>Tidak ada data</p>";
+    return;
+  }
+
+  list.innerHTML += `<button onclick="clearAll()" style="background:#dc2626">🗑️ Hapus Semua</button>`;
+
+  all.slice().reverse().forEach(d=>{
+    list.innerHTML += `
+    <div class="card">
+    <b>${d.id}</b><br>
+    Nama: ${d.nama}<br>
+    Umur: ${d.umur}<br>
+    Username: ${d.username}<br>
+    Kota: ${d.kota}<br>
+    Admin: ${d.admin}<br>
+    Alasan: ${d.alasan}<br>
+    Tanggal: ${d.tanggal}<br>
+    <a class="link" href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank">📍 Lihat Lokasi</a><br>
+    <button onclick="deleteData('${d.id}')" style="background:#ef4444">❌ Hapus</button>
+    </div>
+    `;
+  });
+}
+</script>
+
+</body>
+</html>
